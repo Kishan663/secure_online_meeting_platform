@@ -27,6 +27,7 @@ export const getCurrentUser = query({
 // Create or update user profile
 export const updateProfile = mutation({
   args: {
+    name: v.optional(v.string()),
     walletAddress: v.optional(v.string()),
     role: v.optional(v.union(v.literal("admin"), v.literal("host"), v.literal("participant"))),
     organization: v.optional(v.string()),
@@ -36,6 +37,21 @@ export const updateProfile = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
+    // Update user name if provided
+    if (args.name !== undefined) {
+      await ctx.db.patch(userId, {
+        name: args.name,
+      });
+    }
+
+    // Handle profile data (excluding name)
+    const profileArgs = {
+      walletAddress: args.walletAddress,
+      role: args.role,
+      organization: args.organization,
+      department: args.department,
+    };
+
     const existingProfile = await ctx.db
       .query("profiles")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -43,17 +59,19 @@ export const updateProfile = mutation({
 
     if (existingProfile) {
       await ctx.db.patch(existingProfile._id, {
-        ...args,
+        ...profileArgs,
         blockchainVerified: args.walletAddress ? false : existingProfile.blockchainVerified,
       });
     } else {
       await ctx.db.insert("profiles", {
         userId,
-        role: args.role || "participant",
+        role: (args.role as "admin" | "host" | "participant") || "participant",
         isVerified: false,
         blockchainVerified: false,
         createdAt: Date.now(),
-        ...args,
+        walletAddress: args.walletAddress,
+        organization: args.organization,
+        department: args.department,
       });
     }
 
